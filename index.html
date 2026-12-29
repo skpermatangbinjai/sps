@@ -3,6 +3,10 @@
 <html lang="ms">
 <head>
 <meta charset="utf-8">
+<script>
+// Aplikasi hanya menjawab laman https. Alamat http dialihkan supaya isyarat "sedia" sampai
+if (location.protocol === 'http:' && location.hostname.endsWith('skpermatangbinjai.edu.my')) location.replace('https:' + location.href.slice(5));
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -35,7 +39,8 @@ button{font-size:17px;font-weight:700;border:1px solid #4b5a7d;border-radius:12p
 <div id="memuat">Memuatkan...</div>
 <iframe id="aplikasi" title="Portal SK Permatang Binjai"></iframe>
 <div id="tersekat" hidden>Portal belum dapat dipaparkan di sini. Semak internet, kemudian muat semula halaman.
-  <a id="terus" target="_top">Buka portal terus</a></div>
+  <a id="terus" target="_top">Buka portal terus</a>
+  <button type="button" id="abaikan" style="margin-top:8px">Portal sudah kelihatan, tutup</button></div>
 <div id="kamera" hidden>
   <div class="pandang"><video id="video" playsinline muted autoplay></video><div class="sasaran"></div></div>
   <div class="bawah"><p id="status">Halakan kamera pada kod QR</p><button id="tutup">Tutup</button></div>
@@ -152,6 +157,7 @@ $('tutup').onclick = tutup;
 document.addEventListener('visibilitychange', () => { if (document.hidden) tutup(); });
 // Jika aplikasi tidak memberi isyarat (disekat atau tiada internet), guru masih boleh masuk terus
 $('terus').href = APP_URL;
+$('abaikan').onclick = () => { $('tersekat').hidden = $('memuat').hidden = true; };
 const tunggu = setTimeout(() => {
   // Bingkai diletakkan di belakang kotak ini supaya apa-apa yang sudah dipaparkan masih nampak
   $('tersekat').hidden = false;
