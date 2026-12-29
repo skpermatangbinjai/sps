@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<!-- FAIL GITHUB SAHAJA (index.html: halaman utama sps.skpermatangbinjai.edu.my). JANGAN salin ke Apps Script -->
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SKPB">
+<meta name="theme-color" content="#0b1020">
+<title>SK Permatang Binjai</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0b1020;color:#e8eefc;font-family:system-ui,sans-serif}
+#memuat{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
+#memuat[hidden]{display:none}
+#tersekat{position:fixed;left:16px;right:16px;bottom:16px;z-index:1;max-width:460px;margin:auto;padding:16px;border-radius:14px;background:#111a33;border:1px solid #4b5a7d;text-align:center}
+#tersekat[hidden]{display:none}
+#tersekat a{display:block;margin-top:10px;padding:13px;border-radius:12px;background:#2563eb;color:#fff;font-weight:700;text-decoration:none}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0}
+#kamera{position:fixed;inset:0;z-index:2;background:#000;display:flex;flex-direction:column}
+#kamera[hidden]{display:none}
+.pandang{position:relative;flex:1;min-height:0;overflow:hidden}
+video{width:100%;height:100%;object-fit:cover;display:block}
+.sasaran{position:absolute;left:50%;top:50%;width:min(70vw,60vh);aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid #22d3ee;border-radius:18px;box-shadow:0 0 0 100vmax rgba(0,0,0,.35)}
+.bawah{padding:14px 16px calc(14px + env(safe-area-inset-bottom));text-align:center;background:#0b1020}
+.bawah p{margin:0 0 10px}
+button{font-size:17px;font-weight:700;border:1px solid #4b5a7d;border-radius:12px;padding:13px;width:100%;background:transparent;color:#fff}
+</style>
+</head>
+<body>
+<div id="memuat">Memuatkan...</div>
+<iframe id="aplikasi" title="Portal SK Permatang Binjai"></iframe>
+<div id="tersekat" hidden>Portal belum dapat dipaparkan di sini. Semak internet, kemudian muat semula halaman.
+  <a id="terus" target="_top">Buka portal terus</a></div>
+<div id="kamera" hidden>
+  <div class="pandang"><video id="video" playsinline muted autoplay></video><div class="sasaran"></div></div>
+  <div class="bawah"><p id="status">Halakan kamera pada kod QR</p><button id="tutup">Tutup</button></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js" async></script>
+<script>
+// Alamat web app (Deploy > Manage deployments). Tukar di sini jika deployment baharu dibuat
+const APP_URL = 'https://script.google.com/macros/s/AKfycbyiAdPgbgJo9DElFKgImvKUsdWgpYkcBLjUXFwyJO4CWL-tNZ4xYjMLWfY1NfHLx4Qu/exec';
+const KUNCI_INGAT = 'ingatSKPB';
+const $ = id => document.getElementById(id);
+let aliran = null, pusingan = 0, peminta = null;
+
+/* Hanya terima mesej daripada bingkai aplikasi kita sendiri */
+function sah(e) {
+  if (!/^https:\/\/[a-z0-9.-]+\.googleusercontent\.com$/.test(e.origin) || !e.data || e.data.skpb !== true) return false;
+  let w = e.source;
+  for (let i = 0; w && i < 5; i++) {
+    if (w === $('aplikasi').contentWindow) return true;
+    if (w === w.parent) break;
+    w = w.parent;
+  }
+  return false;
+}
+const balas = (kepada, mesej) => { if (kepada) kepada.tingkap.postMessage(mesej, kepada.asal); };
+
+addEventListener('message', e => {
+  if (!sah(e)) return;
+  const penghantar = { tingkap: e.source, asal: e.origin };
+  const m = e.data;
+  if (m.jenis === 'hai') {
+    let ingat = '';
+    try { ingat = localStorage.getItem(KUNCI_INGAT) || ''; } catch (x) {}
+    clearTimeout(tunggu);
+    $('memuat').hidden = $('tersekat').hidden = true;
+    balas(penghantar, { jenis: 'sedia', ingat });
+  } else if (m.jenis === 'ingat') {
+    try { m.nilai ? localStorage.setItem(KUNCI_INGAT, String(m.nilai)) : localStorage.removeItem(KUNCI_INGAT); } catch (x) {}
+  } else if (m.jenis === 'imbas') {
+    peminta = penghantar;
+    buka();
+  }
+});
+
+function tutup() {
+  pusingan++;
+  if (aliran) aliran.getTracks().forEach(t => t.stop());
+  aliran = null;
+  $('video').srcObject = null;
+  $('kamera').hidden = true;
+}
+function gagal(mesej) {
+  tutup();
+  balas(peminta, { jenis: 'gagal', mesej });
+}
+async function pengesan() {
+  try {
+    if ('BarcodeDetector' in window && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')) {
+      const d = new BarcodeDetector({ formats: ['qr_code'] });
+      return async c => ((await d.detect(c))[0] || {}).rawValue || '';
+    }
+  } catch (e) {}
+  for (let i = 0; !window.jsQR && i < 50; i++) await new Promise(r => setTimeout(r, 100));
+  if (!window.jsQR) return null;
+  return async c => {
+    const g = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    const x = await window.jsQR(g.data, c.width, c.height, { inversionAttempts: 'dontInvert' });
+    return x ? x.data : '';
+  };
+}
+async function buka() {
+  if (aliran || !$('kamera').hidden) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return gagal('Pelayar ini tidak menyokong kamera hidup.');
+  const ini = ++pusingan;
+  $('status').textContent = 'Membuka kamera...';
+  $('kamera').hidden = false;
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    if (ini !== pusingan) return s.getTracks().forEach(t => t.stop());
+    aliran = s;
+    $('video').srcObject = s;
+    await $('video').play();
+  } catch (e) {
+    if (ini !== pusingan) return;
+    return gagal(e.name === 'NotAllowedError' ? 'Kamera tidak dibenarkan. Benarkan kamera bagi laman ini pada tetapan pelayar.' : 'Kamera tidak dapat dibuka (' + e.name + ').');
+  }
+  const baca = await pengesan();
+  if (ini !== pusingan) return;
+  if (!baca) return gagal('Pengimbas tidak dapat dimuatkan. Semak talian internet.');
+  $('status').textContent = 'Halakan kamera pada kod QR';
+  const kanvas = document.createElement('canvas');
+  const konteks = kanvas.getContext('2d', { willReadFrequently: true });
+  for (let bil = 0; ini === pusingan; bil++) {
+    const v = $('video');
+    if (v.videoWidth) {
+      // Bergilir antara seluruh gambar dan bahagian tengah supaya kod yang jauh atau kecil turut terbaca
+      const bahagian = [0.7, 1, 0.5][bil % 3];
+      const l = v.videoWidth * bahagian, t = v.videoHeight * bahagian;
+      const skala = Math.min(1, 700 / Math.max(l, t));
+      kanvas.width = Math.round(l * skala);
+      kanvas.height = Math.round(t * skala);
+      konteks.drawImage(v, (v.videoWidth - l) / 2, (v.videoHeight - t) / 2, l, t, 0, 0, kanvas.width, kanvas.height);
+      let teks = '';
+      try { teks = await baca(kanvas); } catch (e) {}
+      if (teks && ini === pusingan) {
+        tutup();
+        if (navigator.vibrate) navigator.vibrate(120);
+        return balas(peminta, { jenis: 'qr', teks });
+      }
+    }
+    await new Promise(r => setTimeout(r, 40));
+  }
+}
+$('tutup').onclick = tutup;
+document.addEventListener('visibilitychange', () => { if (document.hidden) tutup(); });
+// Jika aplikasi tidak memberi isyarat (disekat atau tiada internet), guru masih boleh masuk terus
+$('terus').href = APP_URL;
+const tunggu = setTimeout(() => {
+  // Bingkai diletakkan di belakang kotak ini supaya apa-apa yang sudah dipaparkan masih nampak
+  $('tersekat').hidden = false;
+}, 20000);
+// Laman ini tidak boleh dipaparkan di dalam laman orang lain
+if (window.top === window) $('aplikasi').src = APP_URL;
+</script>
+</body>
+</html>
